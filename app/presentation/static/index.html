@@ -1,0 +1,691 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shopping Agent — 全球购物助手</title>
+  <style>
+    /* ============================================================
+       ★ 现代设计语言（但保持单 HTML，不引入 React）
+       布局：左侧边栏 + 主对话区 + 商品卡网格
+       ============================================================ */
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: #f5f5f7;
+      color: #1d1d1f;
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* ★ 左侧边栏（左侧边栏） */
+    .sidebar {
+      width: 260px;
+      background: #1d1d1f;
+      color: #f5f5f7;
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    .sidebar .logo {
+      font-size: 18px;
+      font-weight: 600;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #333;
+    }
+    .sidebar .logo span { color: #0a84ff; }
+    .sidebar .nav-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      color: #98989d;
+      transition: all 0.2s;
+    }
+    .sidebar .nav-item:hover { background: #2c2c2e; color: #f5f5f7; }
+    .sidebar .nav-item.active { background: #0a84ff; color: #fff; }
+    .sidebar .session-info {
+      margin-top: auto;
+      padding-top: 16px;
+      border-top: 1px solid #333;
+      font-size: 12px;
+      color: #636366;
+    }
+
+    /* ★ 主对话区（对话区布局） */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #fff;
+    }
+
+    /* 顶部栏 */
+    .topbar {
+      padding: 16px 24px;
+      border-bottom: 1px solid #e5e5e7;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .topbar h1 { font-size: 16px; font-weight: 600; }
+    .topbar .status {
+      font-size: 12px;
+      color: #86868b;
+    }
+    .topbar .status .dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      background: #30d158;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+
+    /* 对话滚动区 */
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-width: 900px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* 消息气泡（对话区布局） */
+    .msg {
+      max-width: 75%;
+      padding: 12px 16px;
+      border-radius: 16px;
+      line-height: 1.6;
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: #0a84ff;
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.ai {
+      align-self: flex-start;
+      background: #f5f5f7;
+      color: #1d1d1f;
+      border-bottom-left-radius: 4px;
+    }
+
+    /* ★ 思考过程（🤔 灰色折叠块，思考过程折叠） */
+    .thinking {
+      align-self: flex-start;
+      max-width: 70%;
+      padding: 10px 14px;
+      background: #fafafa;
+      border-left: 3px solid #d1d1d6;
+      color: #86868b;
+      font-size: 12px;
+      font-style: italic;
+      border-radius: 4px;
+      white-space: pre-wrap;
+      font-family: "SF Mono", "Consolas", monospace;
+    }
+    .thinking::before {
+      content: "🤔 思考中… ";
+      font-weight: 600;
+      font-style: normal;
+    }
+
+    /* ★ 工具调用（🔧 蓝色代码块） */
+    .tool-call {
+      align-self: flex-start;
+      max-width: 70%;
+      padding: 10px 14px;
+      background: #f0f7ff;
+      border-left: 3px solid #0a84ff;
+      font-family: "SF Mono", "Consolas", monospace;
+      font-size: 12px;
+      color: #0066cc;
+      border-radius: 4px;
+    }
+    .tool-call .tool-name { font-weight: 600; color: #0055b3; }
+    .tool-call .tool-args { color: #486581; margin-top: 4px; white-space: pre-wrap; }
+    .tool-call .tool-status { color: #30d158; margin-top: 4px; font-size: 11px; }
+    .tool-call .tool-status.done::before { content: "✅ "; }
+
+    /* ★ 商品卡网格（商品卡网格） */
+    .cards {
+      align-self: center;
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+      padding: 8px 0;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e5e5e7;
+      border-radius: 12px;
+      padding: 14px;
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+    .card:hover {
+      border-color: #0a84ff;
+      box-shadow: 0 4px 12px rgba(10, 132, 255, 0.1);
+      transform: translateY(-2px);
+    }
+    .card .name { font-weight: 600; font-size: 13px; margin-bottom: 6px; color: #1d1d1f; }
+    .card .price { color: #ff3b30; font-size: 18px; font-weight: 700; }
+    .card .meta { color: #86868b; font-size: 11px; margin-top: 6px; }
+    .card .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      background: #f0f7ff;
+      color: #0066cc;
+      border-radius: 4px;
+      font-size: 10px;
+      margin-right: 4px;
+    }
+
+    /* ★ 订单卡片（订单卡片） */
+    .order-cards {
+      align-self: center;
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .order-card {
+      background: #f0fff4;
+      border: 1px solid #b2f2bb;
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .order-card .oid { font-weight: 600; font-size: 13px; color: #2b8a3e; }
+    .order-card .pname { font-size: 13px; margin: 6px 0; color: #1d1d1f; }
+    .order-card .total { color: #ff3b30; font-weight: 700; font-size: 16px; }
+    .order-card .status { font-size: 11px; color: #86868b; margin-top: 6px; }
+
+    /* ★ 下单确认卡片（HITL，下单确认卡片） */
+    .confirm-card {
+      align-self: center;
+      width: 90%;
+      max-width: 500px;
+      padding: 18px;
+      background: #fff9e6;
+      border: 1px solid #ffd966;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(255, 200, 0, 0.1);
+    }
+    .confirm-card .title {
+      font-weight: 600;
+      color: #b45309;
+      margin-bottom: 12px;
+      font-size: 14px;
+    }
+    .confirm-card .tool-name {
+      font-family: "SF Mono", "Consolas", monospace;
+      color: #92400e;
+      font-size: 12px;
+    }
+    .confirm-card .tool-args {
+      background: #fef3c7;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-family: "SF Mono", "Consolas", monospace;
+      font-size: 11px;
+      color: #78350f;
+      margin: 8px 0;
+      white-space: pre-wrap;
+    }
+    .confirm-card .buttons {
+      margin-top: 12px;
+      display: flex;
+      gap: 10px;
+    }
+    .confirm-card .btn-confirm {
+      flex: 1;
+      background: #30d158;
+      color: #fff;
+      border: none;
+      padding: 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .confirm-card .btn-confirm:hover { background: #28a745; }
+    .confirm-card .btn-cancel {
+      flex: 1;
+      background: #ff3b30;
+      color: #fff;
+      border: none;
+      padding: 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .confirm-card .btn-cancel:hover { background: #d70015; }
+    .confirm-card .btn-confirm:disabled,
+    .confirm-card .btn-cancel:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* ★ 下单预览 */
+    .order-preview {
+      margin: 10px 0;
+      padding: 12px;
+      background: #fff;
+      border-radius: 8px;
+      border: 1px solid #ffd966;
+    }
+    .order-preview-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 4px 0;
+      color: #92400e;
+    }
+    .order-preview-row span { color: #b45309; }
+    .order-preview-row.total {
+      border-top: 1px dashed #ffd966;
+      margin-top: 8px;
+      padding-top: 8px;
+      font-size: 15px;
+    }
+    .order-preview-row.total b { color: #ff3b30; font-size: 18px; }
+
+    /* ★ 输入区（输入区布局） */
+    .input-area {
+      padding: 16px 24px;
+      border-top: 1px solid #e5e5e7;
+      background: #fff;
+    }
+    .input-row {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    #input {
+      flex: 1;
+      padding: 14px 18px;
+      border: 1px solid #d1d1d6;
+      border-radius: 24px;
+      font-size: 14px;
+      outline: none;
+      transition: all 0.2s;
+    }
+    #input:focus {
+      border-color: #0a84ff;
+      box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.1);
+    }
+    #send {
+      padding: 12px 24px;
+      border: none;
+      background: #0a84ff;
+      color: #fff;
+      border-radius: 24px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    #send:hover { background: #0066cc; }
+    #send:disabled { background: #86868b; cursor: not-allowed; }
+
+    /* 快捷提问（快捷提问） */
+    .starters {
+      max-width: 900px;
+      margin: 10px auto 0;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .starter {
+      padding: 6px 12px;
+      background: #f5f5f7;
+      border: 1px solid #e5e5e7;
+      border-radius: 16px;
+      font-size: 12px;
+      color: #86868b;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .starter:hover {
+      background: #0a84ff;
+      color: #fff;
+      border-color: #0a84ff;
+    }
+  </style>
+</head>
+<body>
+  <!-- ★ 左侧边栏 -->
+  <aside class="sidebar">
+    <div class="logo">🛒 Shopping<span> Agent</span></div>
+    <div class="nav-item active">💬 购物助手</div>
+    <div class="nav-item">❤️ 我的收藏</div>
+    <div class="nav-item">📦 我的订单</div>
+    <div class="nav-item">⚙️ 偏好设置</div>
+    <div class="session-info" id="session-info">会话 ID: 加载中…</div>
+  </aside>
+
+  <!-- ★ 主对话区 -->
+  <main class="main">
+    <div class="topbar">
+      <h1>全球购物助手</h1>
+      <div class="status"><span class="dot"></span>在线</div>
+    </div>
+
+    <div id="chat"></div>
+
+    <div class="input-area">
+      <div class="input-row">
+        <input id="input" placeholder="试试：找个 300 元以内的旅行背包" />
+        <button id="send">发送</button>
+      </div>
+      <div class="starters">
+        <div class="starter" onclick="useStarter(this)">对比 Wanderlite 背包和 AeroHush 耳机</div>
+        <div class="starter" onclick="useStarter(this)">找黑色 65W 氮化镓充电器</div>
+        <div class="starter" onclick="useStarter(this)">帮我下单买 P28383</div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // ============================================================
+    // ★ 核心逻辑（全部保留，与原版一致）
+    // ============================================================
+
+    // 每个浏览器窗口生成一个随机会话 id，刷新后保持（存在 localStorage）
+    let sessionId = localStorage.getItem("session_id");
+    if (!sessionId) {
+      sessionId = "u-" + Math.random().toString(36).slice(2, 8);
+      localStorage.setItem("session_id", sessionId);
+    }
+    document.getElementById("session-info").textContent = "会话 ID: " + sessionId;
+
+    // 前端维护对话历史（AG-UI 标准做法）
+    let chatHistory = [];
+
+    const chatEl = document.getElementById("chat");
+    const inputEl = document.getElementById("input");
+    const sendBtn = document.getElementById("send");
+
+    // 快捷提问
+    function useStarter(el) {
+      inputEl.value = el.textContent;
+      send();
+    }
+
+    // 页面加载时：从后端拉取历史消息
+    async function loadHistory() {
+        try {
+            const resp = await fetch(`/api/session/${sessionId}/messages`);
+            const data = await resp.json();
+            chatHistory = data.messages || [];
+            for (const msg of chatHistory) {
+                addMessage(msg.content, msg.role === "user" ? "user" : "ai");
+                if (msg.cards_json) {
+                    try {
+                        const cards = JSON.parse(msg.cards_json);
+                        for (const card of cards) {
+                            if (card.type === "PRODUCT_CARD") renderCards(card.items);
+                            else if (card.type === "ORDER_CARD") renderOrderCards(card.items);
+                        }
+                    } catch (e) {}
+                }
+            }
+            console.log(`✅ 已加载 ${chatHistory.length} 条历史消息`);
+        } catch (e) {
+            console.log("（首次访问，没有历史消息）");
+        }
+    }
+    loadHistory();
+
+    function addMessage(text, who) {
+      const div = document.createElement("div");
+      div.className = "msg " + who;
+      div.textContent = text;
+      chatEl.appendChild(div);
+      chatEl.scrollTop = chatEl.scrollHeight;
+      return div;
+    }
+
+    // 渲染商品卡片
+    function renderCards(products) {
+      const wrap = document.createElement("div");
+      wrap.className = "cards";
+      for (const p of products) {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="name">${p.name || "未知商品"}</div>
+          <div class="price">¥${p.price || "?"}</div>
+          <div class="meta">
+            <span class="badge">${p.category || "?"}</span>
+            ${p.id || "?"}
+          </div>
+        `;
+        wrap.appendChild(card);
+      }
+      chatEl.appendChild(wrap);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    // 渲染订单卡片
+    function renderOrderCards(orders) {
+      const wrap = document.createElement("div");
+      wrap.className = "order-cards";
+      for (const o of orders) {
+        const card = document.createElement("div");
+        card.className = "order-card";
+        card.innerHTML = `
+          <div class="oid">订单号 ${o.order_id || "?"}</div>
+          <div class="pname">${o.product_name || "?"} × ${o.quantity || 1}</div>
+          <div class="total">¥${o.total_price || "?"}</div>
+          <div class="status">状态：${o.status || "?"}</div>
+        `;
+        wrap.appendChild(card);
+      }
+      chatEl.appendChild(wrap);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    // 调用后端 /ag-ui/run，把 SSE 事件流渲染到聊天区
+    async function callBackend(confirm, aiDiv) {
+      const runId = "run-" + Date.now();
+      let aiReply = "";
+
+      try {
+        const resp = await fetch("/ag-ui/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            thread_id: sessionId,
+            run_id: runId,
+            messages: chatHistory.map((m, i) => ({
+              id: "msg-" + i,
+              role: m.role,
+              content: m.content,
+            })),
+            confirm: confirm,
+          }),
+        });
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        let thinkingDiv = null;
+        let toolCallDiv = null;
+        let toolArgs = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop();
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const content = line.slice(6).trim();
+              if (!content) continue;
+
+              try {
+                const ev = JSON.parse(content);
+                switch (ev.type) {
+                  case "THINK_CONTENT":
+                    if (!thinkingDiv) {
+                      thinkingDiv = document.createElement("div");
+                      thinkingDiv.className = "thinking";
+                      chatEl.appendChild(thinkingDiv);
+                    }
+                    thinkingDiv.textContent += ev.delta;
+                    break;
+
+                  case "TOOL_CALL_START":
+                    toolCallDiv = document.createElement("div");
+                    toolCallDiv.className = "tool-call";
+                    toolCallDiv.innerHTML = `
+                      <div class="tool-name">🔧 调用 ${ev.tool}</div>
+                      <div class="tool-args"></div>
+                      <div class="tool-status"></div>
+                    `;
+                    chatEl.appendChild(toolCallDiv);
+                    toolArgs = "";
+                    break;
+
+                  case "TOOL_ARGS_DELTA":
+                    toolArgs += ev.delta;
+                    if (toolCallDiv) {
+                      toolCallDiv.querySelector(".tool-args").textContent = toolArgs;
+                    }
+                    break;
+
+                  case "TOOL_CALL_DONE":
+                    if (toolCallDiv) {
+                      toolCallDiv.querySelector(".tool-status").classList.add("done");
+                      toolCallDiv.querySelector(".tool-status").textContent = `${ev.tool} 已完成`;
+                    }
+                    toolCallDiv = null;
+                    break;
+
+                  case "CONFIRM_REQUIRED":
+                    renderConfirmCard(ev.pending, aiDiv);
+                    break;
+
+                  case "TEXT_MESSAGE_CONTENT":
+                    thinkingDiv = null;
+                    aiDiv.textContent += ev.delta;
+                    aiReply += ev.delta;
+                    break;
+
+                  case "PRODUCT_CARD":
+                    renderCards(ev.items);
+                    break;
+                  case "ORDER_CARD":
+                    renderOrderCards(ev.items);
+                    break;
+                }
+              } catch (e) {
+                aiDiv.textContent += content;
+                aiReply += content;
+              }
+              chatEl.scrollTop = chatEl.scrollHeight;
+            }
+          }
+        }
+
+        if (aiReply) {
+          chatHistory.push({ role: "assistant", content: aiReply });
+        }
+      } catch (e) {
+        aiDiv.textContent = "出错了：" + e;
+      }
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    // 渲染"下单确认"卡片（HITL）
+    function renderConfirmCard(pending, aiDiv) {
+      if (!pending || pending.length === 0) return;
+      const first = pending[0];
+
+      let displayHtml = "";
+      if (first.display && first.display.product_name) {
+        const d = first.display;
+        displayHtml = `
+          <div class="order-preview">
+            <div class="order-preview-row"><span>商品</span><b>${d.product_name}</b></div>
+            <div class="order-preview-row"><span>单价</span>¥${d.price}</div>
+            <div class="order-preview-row"><span>数量</span>${d.quantity} 件</div>
+            <div class="order-preview-row total"><span>合计</span><b>¥${d.total}</b></div>
+          </div>
+        `;
+      }
+
+      const confirmText = first.tool_name === "create_order" ? "✅ 确认下单" : `✅ 确认执行 ${first.tool_name}`;
+
+      const card = document.createElement("div");
+      card.className = "confirm-card";
+      card.innerHTML = `
+        <div class="title">⚠️ 检测到写操作，请确认</div>
+        <div>工具：<span class="tool-name">${first.tool_name}</span></div>
+        ${displayHtml}
+        <div class="tool-args">${JSON.stringify(first.args, null, 2)}</div>
+        <div class="buttons">
+          <button class="btn-confirm">${confirmText}</button>
+          <button class="btn-cancel">❌ 取消</button>
+        </div>
+      `;
+      chatEl.appendChild(card);
+
+      const btnConfirm = card.querySelector(".btn-confirm");
+      const btnCancel = card.querySelector(".btn-cancel");
+
+      btnConfirm.onclick = async () => {
+        btnConfirm.disabled = true;
+        btnCancel.disabled = true;
+        chatHistory.push({ role: "user", content: `[确认执行 ${first.tool_name}]` });
+        const nextAiDiv = addMessage("", "ai");
+        await callBackend(true, nextAiDiv);
+      };
+
+      btnCancel.onclick = async () => {
+        btnConfirm.disabled = true;
+        btnCancel.disabled = true;
+        chatHistory.push({ role: "user", content: `[取消 ${first.tool_name}]` });
+        const nextAiDiv = addMessage("", "ai");
+        await callBackend(false, nextAiDiv);
+      };
+    }
+
+    async function send() {
+      const text = inputEl.value.trim();
+      if (!text) return;
+      inputEl.value = "";
+      addMessage(text, "user");
+      chatHistory.push({ role: "user", content: text });
+      const aiDiv = addMessage("", "ai");
+      await callBackend(null, aiDiv);
+    }
+
+    sendBtn.onclick = send;
+    inputEl.onkeydown = (e) => { if (e.key === "Enter") send(); };
+  </script>
+</body>
+</html>

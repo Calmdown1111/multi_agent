@@ -1,0 +1,26 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+
+# 环境变量与密钥（绝对不能提交！）
+.env
+.env.*
+!.env.example
+
+# 数据库（自动生成，不提交）
+*.db
+*.db-journal
+
+# Qdrant 向量库（自动生成，不提交）
+app/data/qdrant/
+
+# 评测产物（自动生成，不提交）
+eval/verification/

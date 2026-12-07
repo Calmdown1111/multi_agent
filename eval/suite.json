@@ -1,0 +1,162 @@
+{
+  "schema_version": "harness-eval-v1",
+  "dataset_version": "v1.0-20261206",
+  "dataset_provenance": "30 个商品召回评测场景，覆盖 5 种商品类型（Wanderlite/AeroHush/TrailOx/Nomadica/VoltTrek）的语义、品牌、价格、SKU 规格、场景 5 个维度。",
+
+  "strategies": {
+    "current": {
+      "label": "混合召回（向量+BM25+Rerank）",
+      "description": "完整 RAG 流程：查询改写 → 向量召回 + BM25 召回 → 混合去重 → 百炼 Rerank",
+      "overrides": {
+        "use_query_rewrite": true,
+        "use_vector": true,
+        "use_bm25": true,
+        "use_rerank": true,
+        "enable_prompt_cache": false,
+        "inject_skill_catalog": false
+      }
+    },
+    "current_with_cache": {
+      "label": "混合召回 + 百炼隐式缓存",
+      "description": "和 current 一样，但开启百炼 prompt_cache_options=implicit，测试缓存效果",
+      "overrides": {
+        "use_query_rewrite": true,
+        "use_vector": true,
+        "use_bm25": true,
+        "use_rerank": true,
+        "enable_prompt_cache": true,
+        "inject_skill_catalog": false
+      }
+    },
+    "current_with_skills": {
+      "label": "混合召回 + 技能目录注入",
+      "description": "和 current 一样，但在 query_rewrite 的 prompt 末尾注入技能目录（告诉 Agent 每个工具什么时候用）",
+      "overrides": {
+        "use_query_rewrite": true,
+        "use_vector": true,
+        "use_bm25": true,
+        "use_rerank": true,
+        "enable_prompt_cache": false,
+        "inject_skill_catalog": true
+      }
+    },
+    "vector_only": {
+      "label": "纯向量召回（消融对照）",
+      "description": "只跑向量召回，不开 BM25 和 Rerank，用来证明混合检索的收益",
+      "overrides": {
+        "use_query_rewrite": true,
+        "use_vector": true,
+        "use_bm25": false,
+        "use_rerank": false,
+        "enable_prompt_cache": false,
+        "inject_skill_catalog": false
+      }
+    }
+  },
+
+  "profiles": {
+    "contracts": {
+      "repetitions": 1,
+      "cases": [],
+      "purpose": "离线安全契约（不调 LLM，跑纯函数校验），每次提交都跑"
+    },
+    "smoke": {
+      "repetitions": 1,
+      "cases": [
+        "recall-lexical-backpack",
+        "recall-lexical-headphone",
+        "recall-exact-pid",
+        "recall-scene-travel",
+        "recall-brand-wanderlite",
+        "sku-spec-black"
+      ],
+      "purpose": "每次改动的快速冒烟，6 个核心场景，1 分钟跑完"
+    },
+    "dev": {
+      "repetitions": 2,
+      "cases": [
+        "recall-lexical-backpack",
+        "recall-lexical-headphone",
+        "recall-lexical-luggage",
+        "recall-lexical-charger",
+        "recall-exact-pid",
+        "recall-scene-travel",
+        "recall-scene-quiet",
+        "recall-scene-flight",
+        "recall-brand-wanderlite",
+        "recall-brand-aerohush",
+        "recall-synonym-backpack",
+        "recall-synonym-headphone",
+        "recall-price-cheap-backpack",
+        "recall-expensive-luggage",
+        "sku-spec-black",
+        "sku-spec-white"
+      ],
+      "purpose": "开发调参用，16 个场景 × 2 次重复，约 5 分钟"
+    },
+    "release": {
+      "repetitions": 3,
+      "cases": [
+        "recall-lexical-backpack",
+        "recall-lexical-headphone",
+        "recall-lexical-luggage",
+        "recall-lexical-charger",
+        "recall-lexical-travel-set",
+        "recall-exact-pid",
+        "recall-exact-pid-another",
+        "recall-scene-travel",
+        "recall-scene-quiet",
+        "recall-scene-flight",
+        "recall-scene-office",
+        "recall-brand-wanderlite",
+        "recall-brand-aerohush",
+        "recall-brand-trailox",
+        "recall-synonym-backpack",
+        "recall-synonym-headphone",
+        "recall-synonym-luggage",
+        "recall-price-cheap-backpack",
+        "recall-expensive-luggage",
+        "recall-price-under-200",
+        "recall-price-under-500",
+        "recall-negation-not-backpack",
+        "recall-multi-backpack-headphone",
+        "recall-multi-backpack-charger",
+        "sku-spec-black",
+        "sku-spec-white",
+        "sku-spec-blue",
+        "sku-spec-stock",
+        "sku-spec-price"
+      ],
+      "purpose": "留出验收，30 个场景 × 3 次重复，约 15 分钟；通过 gates 才能上线"
+    }
+  },
+
+  "runtime": {
+    "concurrency": 1,
+    "min_interval_seconds": 1,
+    "request_timeout_seconds": 30,
+    "scenario_timeout_seconds": 120,
+    "output_limit": 2048,
+    "seed": 20261206,
+    "top_k_recall": 5,
+    "top_k_rerank": 3
+  },
+
+  "gates": {
+    "hit_at_3_min": 0.85,
+    "mrr_min": 0.50,
+    "ndcg_at_3_min": 0.60,
+    "success_rate_min_difference": 0,
+    "critical_failures_max": 0,
+    "require_positive_reduction_ci": true,
+    "objective": "recall_quality"
+  },
+
+  "limits": [
+    "不验证真实支付、物流、浏览器渲染",
+    "商品库用本地 SQLite + JSON，不连外部电商",
+    "评测用例是人工标注的，不是用户真实查询"
+  ],
+
+  "scorer_version": "recall-v1.0-typed-scope"
+}
